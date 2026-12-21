@@ -1,1 +1,27 @@
-{"autoload":{"psr-4":{"Hooey\\MortgageCalc\\":"src/"}},"description":"Frontend-only mortgage calculator page for the community forum.","extra":{"flarum-extension":{"icon":{"backgroundColor":"#1565c0","color":"#ffffff","name":"fas fa-calculator"},"title":"房贷计算器"}},"license":"MIT","name":"leungking/mortgage-calc","require":{"flarum/core":"^2.0"},"type":"flarum-extension","version":"1.0.0"}
+{
+  "name": "leungking/mortgage-calc",
+  "description": "Mortgage calculator page, personal loan plans and reference-rate feed for the community forum.",
+  "type": "flarum-extension",
+  "license": "MIT",
+  "version": "1.1.0",
+  "require": {
+    "php": "^8.3",
+    "flarum/core": "^2.1",
+    "leungking/residences": "^1.1"
+  },
+  "autoload": {
+    "psr-4": {
+      "Hooey\\MortgageCalc\\": "src/"
+    }
+  },
+  "extra": {
+    "flarum-extension": {
+      "title": "房贷计算器",
+      "icon": {
+        "name": "fas fa-calculator",
+        "backgroundColor": "#1565c0",
+        "color": "#ffffff"
+      }
+    }
+  }
+}

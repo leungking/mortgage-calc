@@ -11,6 +11,7 @@ use Hooey\MortgageCalc\MortgagePlan;
 use Hooey\MortgageCalc\MortgageRateChange;
 use Hooey\MortgageCalc\MortgageSchedule;
 use Hooey\MortgageCalc\MortgageValidationException;
+use Flarum\Settings\SettingsRepositoryInterface;
 use Hooey\Residences\ResidenceMembership;
 use Illuminate\Support\Arr;
 use Laminas\Diactoros\Response\JsonResponse;
@@ -19,6 +20,74 @@ use Psr\Http\Message\ServerRequestInterface;
 
 trait MortgageApiHelper
 {
+    /** Max plans returned per list request. */
+    protected const MAX_PAGE_LIMIT = 50;
+
+    /** Max early-repay / conversion / rate-change rows per plan. */
+    protected const MAX_CHILD_ROWS = 100;
+
+    protected function assertAdmin(ServerRequestInterface $request): User
+    {
+        $actor = $this->actor($request);
+
+        if (!$actor->isAdmin()) {
+            throw new PermissionDeniedException();
+        }
+
+        return $actor;
+    }
+
+    /** Configured combined-loan provident cap (setting, default 700000). */
+    protected function providentCap(SettingsRepositoryInterface $settings): float
+    {
+        $cap = (float) $settings->get('hooey-mortgage-calc.provident_cap');
+
+        return $cap > 0 ? $cap : (float) MortgageSchedule::DEFAULT_PROVIDENT_CAP;
+    }
+
+    /**
+     * Validate list pagination: limit (1..50, clamped at the cap),
+     * offset (>= 0) or page (1-based, converted to offset).
+     * Returns [limit, offset], or null when a supplied value is invalid.
+     */
+    protected function pagination(array $query): ?array
+    {
+        $limit = 50;
+        $offset = 0;
+
+        foreach (['limit', 'offset', 'page'] as $key) {
+            if (isset($query[$key]) && !preg_match('/^\d+$/', (string) $query[$key])) {
+                return null;
+            }
+        }
+
+        if (isset($query['limit'])) {
+            $limit = (int) $query['limit'];
+            if ($limit < 1) {
+                return null;
+            }
+            $limit = min($limit, self::MAX_PAGE_LIMIT);
+        }
+
+        if (isset($query['page'])) {
+            $page = (int) $query['page'];
+            if ($page < 1) {
+                return null;
+            }
+            $offset = ($page - 1) * $limit;
+        }
+
+        if (isset($query['offset'])) {
+            $offset = (int) $query['offset'];
+        }
+
+        return [$limit, $offset];
+    }
+
+    protected function childCapError(): ResponseInterface
+    {
+        return $this->error('该方案的此类记录已达上限（' . self::MAX_CHILD_ROWS . ' 条），请先删除旧记录。', 422);
+    }
     protected function actor(ServerRequestInterface $request): User
     {
         $actor = RequestUtil::getActor($request);

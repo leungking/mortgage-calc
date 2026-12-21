@@ -108,12 +108,25 @@ class MortgagePage extends Component {
     ]);
   }
 
+  providentCap(): number {
+    const v = Number((app as any).forum?.attribute?.('hooeyMortgageProvidentCap'));
+    return v > 0 ? v : 700000;
+  }
+
   view() {
     const res = this.calc();
 
-    return m('div.HooeyMortgage', { style: 'max-width:640px; margin:0 auto; padding:16px;' }, [
+    // Standalone page shell matching the election page: container + card.
+    return m('div.container', [
+      m(
+        'div.HooeyMortgage',
+        { style: 'border:1px solid #e2e8f0; border-radius:8px; padding:16px; margin-bottom:12px; max-width:640px;' },
+        [
       m('h2', '房贷计算器'),
       m('p', '纯前端计算，结果仅供参考。'),
+      this.mode === 'combo'
+        ? m('p', `组合贷提示：公积金贷款默认上限为 ¥${fmt(this.providentCap())}（管理员可在后台调整）；保存方案时公积金金额留空将按此上限默认分配，此处可按实际获批金额填写。`)
+        : null,
 
       m('div.Form-group', [
         m('label.label', '贷款方式'),
@@ -197,6 +210,8 @@ class MortgagePage extends Component {
             m('li', `总利息：¥${fmt(res.interest)}`),
             m('li', `还款总额：¥${fmt(res.total)}`),
           ]),
+        ]
+      ),
     ]);
   }
 }

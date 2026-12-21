@@ -1,0 +1,99 @@
+<?php
+// Plain-PHP tests, no framework/database: php tests/run.php
+require __DIR__ . '/../src/MortgageValidationException.php';
+require __DIR__ . '/../src/MortgageSchedule.php';
+
+use Hooey\MortgageCalc\MortgageSchedule;
+
+$fail = 0;
+function check(string $name, bool $ok, string $detail = ''): void
+{
+    global $fail;
+    echo ($ok ? "PASS" : "FAIL") . "  $name" . ($detail !== '' ? "  ($detail)" : '') . "\n";
+    if (!$ok) {
+        $fail++;
+    }
+}
+function eq(string $name, $got, $want): void
+{
+    check($name, abs((float) $got - (float) $want) < 0.005, "got=$got want=$want");
+}
+
+$plan = [
+    'loan_mode' => 'commercial', 'commercial_amount' => 100000, 'commercial_rate' => 0,
+    'gjj_amount' => 0, 'gjj_rate' => 0, 'term_months' => 10,
+    'method' => 'equal_installment', 'first_repayment_date' => '2027-01-01',
+];
+
+// Worked example (early-repayment summary bug): 100000, 0%, 10 months,
+// 30000 extra after month 2, reduce_payment. Monthly 10000; after m2
+// remaining 80000, extra 30000 -> 50000 over 8 months = 6250/month.
+// Total principal must be the full 100000 (buggy code reported 70000).
+$s = MortgageSchedule::buildSchedule($plan, [
+    ['repay_date' => '2027-02-01', 'amount' => 30000, 'mode' => 'reduce_payment'],
+]);
+eq('early-repay total_principal includes extra', $s['total_principal'], 100000);
+eq('early-repay total_payment includes extra', $s['total_payment'], 100000);
+eq('early-repay total_extra', $s['total_extra'], 30000);
+eq('cum_principal at extra month', $s['periods'][1]['cum_principal'], 50000);
+eq('cum_total at extra month', $s['periods'][1]['cum_total'], 50000);
+eq('payment after reduce_payment', $s['periods'][2]['payment'], 6250);
+check('schedule fully repaid', end($s['periods'])['remaining'] == 0.0);
+
+// Shorten-term with interest: principal still fully counted, interest saved.
+$plan2 = array_merge($plan, ['commercial_amount' => 360000, 'commercial_rate' => 3.6, 'term_months' => 360, 'first_repayment_date' => '2027-01-01']);
+$base = MortgageSchedule::buildSchedule($plan2);
+$short = MortgageSchedule::buildSchedule($plan2, [
+    ['repay_date' => '2027-06-01', 'amount' => 100000, 'mode' => 'shorten_term'],
+]);
+eq('shorten-term total_principal', $short['total_principal'], 360000);
+check('shorten-term saves interest', $short['total_interest'] < $base['total_interest'],
+    "short={$short['total_interest']} base={$base['total_interest']}");
+check('shorten-term ends earlier', $short['count'] < $base['count'], "count={$short['count']} vs {$base['count']}");
+eq('total_payment = principal + interest', $short['total_payment'], $short['total_principal'] + $short['total_interest']);
+
+// Equal principal sanity: 120000, 12%/yr, 12 months. Slice 10000,
+// first interest 1200, decline 100, total interest 7800.
+$ep = MortgageSchedule::buildSchedule(array_merge($plan, [
+    'commercial_amount' => 120000, 'commercial_rate' => 12, 'term_months' => 12, 'method' => 'equal_principal',
+]));
+eq('equal-principal first payment', $ep['periods'][0]['payment'], 11200);
+eq('equal-principal monthly decline', $ep['periods'][0]['payment'] - $ep['periods'][1]['payment'], 100);
+eq('equal-principal total interest', $ep['total_interest'], 7800);
+eq('equal-principal total payment', $ep['total_payment'], 127800);
+
+// Annuity sanity: 100000, 12%/yr, 12 months -> 8884.88/month.
+eq('annuity monthly payment', MortgageSchedule::monthlyPayment(100000, 12, 'equal_installment', 12), 8884.88);
+$an = MortgageSchedule::buildSchedule(array_merge($plan, [
+    'commercial_amount' => 100000, 'commercial_rate' => 12, 'term_months' => 12,
+]));
+eq('annuity total principal', $an['total_principal'], 100000);
+check('annuity total interest ~6618', $an['total_interest'] > 6600 && $an['total_interest'] < 6640, "interest={$an['total_interest']}");
+check('annuity interest < equal-principal-style front load check', $an['periods'][0]['interest'] == 1000.0);
+
+// Combined loan: blank fund amount defaults to cap; cap configurable.
+$v = MortgageSchedule::normalize(['loan_mode' => 'combined', 'loan_total' => 1000000, 'term_months' => 240]);
+eq('combined default cap 700000', $v['gjj_amount'], 700000);
+$v2 = MortgageSchedule::normalize(['loan_mode' => 'combined', 'loan_total' => 1000000, 'term_months' => 240], null, 500000);
+eq('combined configured cap 500000', $v2['gjj_amount'], 500000);
+eq('combined commercial remainder', $v2['commercial_amount'], 500000);
+$v3 = MortgageSchedule::normalize(['loan_mode' => 'combined', 'loan_total' => 1000000, 'gjj_amount' => 800000, 'term_months' => 240], null, 500000);
+eq('explicit fund amount not clamped', $v3['gjj_amount'], 800000);
+
+// Rate effective-date selection: future rows never apply early.
+$rows = [
+    ['id' => 1, 'rate_value' => 3.5, 'effective_date' => '2026-01-01'],
+    ['id' => 2, 'rate_value' => 3.0, 'effective_date' => '2027-01-01'],
+    ['id' => 3, 'rate_value' => 3.2, 'effective_date' => '2026-06-01'],
+];
+eq('rate as of 2026-12-21 ignores future', MortgageSchedule::selectRateAsOf($rows, '2026-12-21')['rate_value'], 3.2);
+eq('rate as of 2027-01-01 uses new', MortgageSchedule::selectRateAsOf($rows, '2027-01-01')['rate_value'], 3.0);
+check('rate before all rows is null', MortgageSchedule::selectRateAsOf($rows, '2025-01-01') === null);
+$tie = [
+    ['id' => 4, 'rate_value' => 3.1, 'effective_date' => '2026-06-01'],
+    ['id' => 5, 'rate_value' => 3.3, 'effective_date' => '2026-06-01'],
+];
+eq('same-date tie: highest id wins', MortgageSchedule::selectRateAsOf($tie, '2026-12-21')['rate_value'], 3.3);
+
+echo $fail === 0 ? "\nALL PASS\n" : "\n$fail FAILURES\n";
+exit($fail === 0 ? 0 : 1);

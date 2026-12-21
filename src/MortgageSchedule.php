@@ -20,6 +20,8 @@ final class MortgageSchedule
     const DEFAULT_GJJ_RATE = 2.6;
     const DEFAULT_GJJ_RATE_5Y = 2.1;
     const MAX_TERM_MONTHS = 684;
+    /** Default combined-loan provident-fund cap (admin setting overrides). */
+    const DEFAULT_PROVIDENT_CAP = 700000;
 
     public static function loanModes(): array
     {
@@ -139,7 +141,7 @@ final class MortgageSchedule
             ];
         }
 
-        $empty = ['periods' => [], 'total_principal' => 0, 'total_interest' => 0, 'total_payment' => 0, 'end_date' => null, 'count' => 0];
+        $empty = ['periods' => [], 'total_principal' => 0, 'total_interest' => 0, 'total_payment' => 0, 'total_extra' => 0, 'end_date' => null, 'count' => 0];
         if (!$parts) {
             return $empty;
         }
@@ -270,7 +272,9 @@ final class MortgageSchedule
             $row['principal'] = round($row['principal'], 2);
             $row['interest'] = round($row['interest'], 2);
             $row['payment'] = round($row['payment'], 2);
-            $cumP += $row['principal']; $cumI += $row['interest']; $cumT += $row['payment'];
+            // Early-repayment principal is principal too: count extra in
+            // cum_principal/cum_total or totals understate total outlay.
+            $cumP += $row['principal'] + $row['extra']; $cumI += $row['interest']; $cumT += $row['payment'] + $row['extra'];
             $rem = 0; $commRem = 0;
             foreach ($parts as $s) {
                 $rem += $s['remaining'];
@@ -286,11 +290,16 @@ final class MortgageSchedule
             $periods[] = $row;
         }
         $totalP = round($cumP, 2); $totalI = round($cumI, 2);
+        $totalExtra = 0;
+        foreach ($periods as $per) {
+            $totalExtra += $per['extra'];
+        }
         return [
             'periods' => $periods,
             'total_principal' => $totalP,
             'total_interest' => $totalI,
             'total_payment' => round($totalP + $totalI, 2),
+            'total_extra' => round($totalExtra, 2),
             'end_date' => $periods ? $periods[count($periods) - 1]['date'] : null,
             'count' => count($periods),
         ];
@@ -319,8 +328,10 @@ final class MortgageSchedule
             'first_payment' => $first ? $first['payment'] : 0,
             'last_payment' => $last ? $last['payment'] : 0,
             'monthly_decline' => $decline,
+            'total_principal' => $sched['total_principal'],
             'total_interest' => $sched['total_interest'],
             'total_payment' => $sched['total_payment'],
+            'total_extra' => $sched['total_extra'],
             'end_date' => $sched['end_date'],
             'count' => $sched['count'],
             'next' => $next,
@@ -371,8 +382,31 @@ final class MortgageSchedule
         return $partKey === 'commercial' ? (float) $plan['commercial_rate'] : (float) $plan['gjj_rate'];
     }
 
+
+    /**
+     * Pick the rate row in force on $asOf (Y-m-d): latest effective_date
+     * not after $asOf wins, ties broken by highest id. Future-dated rows
+     * never apply early. Rows: arrays with effective_date/rate_value/id.
+     */
+    public static function selectRateAsOf(array $rows, string $asOf): ?array
+    {
+        $best = null;
+        foreach ($rows as $row) {
+            $date = substr((string) ($row['effective_date'] ?? ''), 0, 10);
+            if ($date === '' || $date > $asOf) {
+                continue;
+            }
+            if ($best === null
+                || $date > substr((string) $best['effective_date'], 0, 10)
+                || ($date === substr((string) $best['effective_date'], 0, 10) && (int) ($row['id'] ?? 0) > (int) ($best['id'] ?? 0))) {
+                $best = $row;
+            }
+        }
+        return $best;
+    }
+
     /** Validate + normalize plan input (mirrors the old normalize()). */
-    public static function normalize(array $data, ?float $feedLpr = null): array
+    public static function normalize(array $data, ?float $feedLpr = null, ?float $providentCap = null): array
     {
         $modes = array_keys(self::loanModes());
         $methods = array_keys(self::methods());
@@ -411,7 +445,12 @@ final class MortgageSchedule
             $gAmt = $loanTotal; $cAmt = 0;
         } else {
             if ($gAmt <= 0) {
-                $gAmt = min(700000, $loanTotal);
+                // Blank fund amount defaults to the provident cap
+                // (admin-configurable, surfaced in API/frontend note).
+                // An explicitly entered amount is not clamped: a
+                // household may qualify above the default cap.
+                $cap = ($providentCap !== null && $providentCap > 0) ? $providentCap : self::DEFAULT_PROVIDENT_CAP;
+                $gAmt = min($cap, $loanTotal);
             }
             $cAmt = round($loanTotal - $gAmt, 2);
         }

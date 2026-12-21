@@ -1,0 +1,46 @@
+# 房贷计算器（leungking/mortgage-calc）
+
+Flarum 2.1 / PHP ^8.3 扩展：`/mortgage` 独立计算器页、个人贷款方案
+（绑定已认证房屋，依赖 `leungking/residences` ^1.1）、提前还款/商转公/
+利率变更试算、参考利率 feed。
+
+## 功能与接口
+
+- 方案：`GET/POST /api/hooey/mortgages`、`GET/PATCH/DELETE /api/hooey/mortgages/{id}`
+  （仅本人方案；创建/保存须绑定自己已认证的房屋）。
+  列表分页：`limit`（默认 50，上限 50）、`offset` 或 `page`（1 起），
+  非法参数返回 422；响应含 `meta{total,limit,offset,has_more,provident_cap}`。
+- 子记录：提前还款/商转公/利率变更各方案上限 100 条，超限 422
+  （利率变更同日同部分为替换，不计新增）。
+- 参考利率：`GET /api/hooey/mortgage-rates`（登录用户）只返回已生效
+  （`effective_date <= 今天`）的最新值，含来源与 `provident_cap`；
+  未来日期的利率到期前不影响计算。缺失的默认利率在首次读取时以
+  `insertOrIgnore` + 唯一键 `unique(rate_key, effective_date)` 幂等播种，
+  默认齐全时 GET 不写库。
+- 管理员录入利率：`POST /api/hooey/admin/mortgage-rates`
+  （仅管理员），参数 `rate_key`（`lpr_5y`/`sz_commercial`/`gjj_5y`/
+  `gjj_over5y`）、`rate_value`、`effective_date`、`source`（来源说明必填）。
+  同类型同日期重复提交为修正该条。
+- 后台页：扩展设置页可改组合贷公积金上限、录入参考利率。
+
+## 设置
+
+- `hooey-mortgage-calc.provident_cap`（默认 `700000`）：组合贷保存时
+  公积金金额留空，按此上限默认分配、其余为商贷；明确填写的公积金
+  金额不截断（家庭可能获批更高额度）。该值通过 API 与前台提示明示，
+  不再静默硬编码。管理员接口：`GET/PATCH /api/hooey/admin/mortgage-settings`。
+
+## 计算口径
+
+等额本息/等额本金、组合贷、提前还款（减少月供/缩短年限）、商转公、
+利率变更。汇总的累计本金/总本金/还款总额包含提前还款本金
+（`total_extra` 单独列出）。
+
+## 开发
+
+```bash
+php tests/run.php          # 纯 PHP 计算/利率生效日测试，无需数据库
+cd js && npm install && npm run build   # 构建 dist，构建后删除 node_modules
+```
+
+MIT License。

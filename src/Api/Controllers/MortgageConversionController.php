@@ -42,6 +42,10 @@ class MortgageConversionController implements RequestHandlerInterface
             return $this->error('方案不存在。', 404);
         }
 
+        if (MortgageConversion::where('plan_id', $plan->id)->count() >= self::MAX_CHILD_ROWS) {
+            return $this->childCapError();
+        }
+
         $input = $this->body($request);
         $date = trim((string) ($input['convert_date'] ?? ''));
         $amount = (float) ($input['amount'] ?? 0);

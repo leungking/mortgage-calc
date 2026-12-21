@@ -1,0 +1,8 @@
+hooey-mortgage-calc:
+  admin:
+    title: 房贷计算器设置
+    provident_cap: 组合贷公积金上限（元）
+    provident_cap_help: 保存组合贷方案时公积金金额留空，将按此上限默认分配；明确填写的金额不会被截断。
+    rates: 参考利率
+  forum:
+    title: 房贷计算器

@@ -1,0 +1,8 @@
+hooey-mortgage-calc:
+  admin:
+    title: Mortgage calculator settings
+    provident_cap: Combined-loan provident-fund cap (CNY)
+    provident_cap_help: When a combined-loan plan leaves the provident amount blank, it defaults to this cap; an explicitly entered amount is not clamped.
+    rates: Reference rates
+  forum:
+    title: Mortgage calculator

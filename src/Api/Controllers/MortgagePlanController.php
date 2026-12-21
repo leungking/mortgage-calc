@@ -8,6 +8,7 @@ use Hooey\MortgageCalc\MortgagePlan;
 use Hooey\MortgageCalc\MortgageRateChange;
 use Hooey\MortgageCalc\MortgageRateFeed;
 use Hooey\MortgageCalc\MortgageSchedule;
+use Flarum\Settings\SettingsRepositoryInterface;
 use Hooey\MortgageCalc\MortgageValidationException;
 use Laminas\Diactoros\Response\JsonResponse;
 use Psr\Http\Message\ResponseInterface;
@@ -23,6 +24,10 @@ use Psr\Http\Server\RequestHandlerInterface;
 class MortgagePlanController implements RequestHandlerInterface
 {
     use MortgageApiHelper;
+
+    public function __construct(protected SettingsRepositoryInterface $settings)
+    {
+    }
 
     public function handle(ServerRequestInterface $request): ResponseInterface
     {
@@ -56,20 +61,37 @@ class MortgagePlanController implements RequestHandlerInterface
     private function index(ServerRequestInterface $request, $actor): ResponseInterface
     {
         $query = $request->getQueryParams();
+        $page = $this->pagination($query);
+
+        if ($page === null) {
+            return $this->error('分页参数有误（limit 须为正整数且不超过 ' . self::MAX_PAGE_LIMIT . '，offset/page 须为非负/正整数）。', 422);
+        }
+
+        [$limit, $offset] = $page;
         $builder = MortgagePlan::where('user_id', $actor->id)->orderBy('id', 'desc');
 
         if (isset($query['residence_id']) && (int) $query['residence_id'] > 0) {
             $builder->where('residence_id', (int) $query['residence_id']);
         }
 
+        $total = (clone $builder)->count();
         $data = [];
-        foreach ($builder->get() as $plan) {
+        foreach ($builder->offset($offset)->limit($limit)->get() as $plan) {
             $row = $this->planArray($plan);
             $row['summary'] = $this->summaryFor($plan, false);
             $data[] = $row;
         }
 
-        return new JsonResponse(['data' => $data]);
+        return new JsonResponse([
+            'data' => $data,
+            'meta' => [
+                'total' => $total,
+                'limit' => $limit,
+                'offset' => $offset,
+                'has_more' => ($offset + count($data)) < $total,
+                'provident_cap' => $this->providentCap($this->settings),
+            ],
+        ]);
     }
 
     private function store(ServerRequestInterface $request, $actor): ResponseInterface
@@ -78,7 +100,7 @@ class MortgagePlanController implements RequestHandlerInterface
 
         try {
             $feedLpr = MortgageRateFeed::latestRate('lpr_5y');
-            $v = MortgageSchedule::normalize($input, $feedLpr);
+            $v = MortgageSchedule::normalize($input, $feedLpr, $this->providentCap($this->settings));
         } catch (MortgageValidationException $e) {
             return $this->validationError($e);
         }
@@ -138,7 +160,7 @@ class MortgagePlanController implements RequestHandlerInterface
 
         try {
             $feedLpr = MortgageRateFeed::latestRate('lpr_5y');
-            $v = MortgageSchedule::normalize($input, $feedLpr);
+            $v = MortgageSchedule::normalize($input, $feedLpr, $this->providentCap($this->settings));
         } catch (MortgageValidationException $e) {
             return $this->validationError($e);
         }

@@ -33,40 +33,77 @@ class MortgageRateFeed extends AbstractModel
         ];
     }
 
-    /** Seed the four reference rates on first read (idempotent). */
+    /**
+     * Seed any missing reference rates.
+     *
+     * No write at all when every key already has a row (the normal GET
+     * path). When seeding is needed, insertOrIgnore relies on the
+     * unique(rate_key, effective_date) index from the original
+     * migration, so concurrent first reads cannot duplicate a seed row.
+     */
     public static function ensureDefaults(): void
     {
-        if (static::query()->count() > 0) {
+        $existing = static::query()
+            ->whereIn('rate_key', array_keys(static::defaultValues()))
+            ->pluck('rate_key')
+            ->all();
+
+        $missing = array_diff_key(static::defaultValues(), array_flip($existing));
+
+        if (!$missing) {
             return;
         }
 
         $today = Carbon::today()->toDateString();
+        $now = Carbon::now()->toDateTimeString();
+        $rows = [];
 
-        foreach (static::defaultValues() as $key => $value) {
-            static::create([
+        foreach ($missing as $key => $value) {
+            $rows[] = [
                 'rate_key' => $key,
                 'rate_value' => $value,
                 'effective_date' => $today,
-                'fetched_at' => Carbon::now(),
+                'fetched_at' => $now,
                 'source' => 'seed-default',
-            ]);
+            ];
         }
+
+        static::query()->insertOrIgnore($rows);
     }
 
-    /** Latest value per key, like the old site's feedRates(). */
+    /**
+     * Latest value per key in force today. Future-dated rows are stored
+     * but do not apply until their effective date.
+     */
     public static function latest(): array
     {
         static::ensureDefaults();
 
+        $today = Carbon::today()->toDateString();
         $out = [];
 
         foreach (static::keys() as $key => $label) {
-            $row = static::where('rate_key', $key)->orderBy('effective_date', 'desc')->orderBy('id', 'desc')->first();
+            $rows = static::where('rate_key', $key)
+                ->where('effective_date', '<=', $today)
+                ->get()
+                ->map(function ($row) {
+                    return [
+                        'id' => (int) $row->id,
+                        'rate_value' => (float) $row->rate_value,
+                        'effective_date' => substr((string) $row->effective_date, 0, 10),
+                        'source' => (string) $row->source,
+                    ];
+                })
+                ->all();
+
+            $row = MortgageSchedule::selectRateAsOf($rows, $today);
+
             $out[$key] = $row ? [
                 'label' => $label,
-                'rate' => (float) $row->rate_value,
-                'effective_date' => substr((string) $row->effective_date, 0, 10),
-            ] : ['label' => $label, 'rate' => null, 'effective_date' => null];
+                'rate' => (float) $row['rate_value'],
+                'effective_date' => $row['effective_date'],
+                'source' => $row['source'],
+            ] : ['label' => $label, 'rate' => null, 'effective_date' => null, 'source' => null];
         }
 
         return $out;

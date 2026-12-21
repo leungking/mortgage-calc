@@ -53,6 +53,15 @@ class MortgageRateChangeController implements RequestHandlerInterface
             return $this->validationError($e);
         }
 
+        $replacing = MortgageRateChange::where('plan_id', $plan->id)
+            ->where('part_key', $partKey)
+            ->where('effective_date', $snap)
+            ->exists();
+
+        if (!$replacing && MortgageRateChange::where('plan_id', $plan->id)->count() >= self::MAX_CHILD_ROWS) {
+            return $this->childCapError();
+        }
+
         // One entry per repayment date per part (later entry replaces the old one).
         MortgageRateChange::where('plan_id', $plan->id)
             ->where('part_key', $partKey)
