@@ -186,6 +186,7 @@ class MortgagePage extends Component {
   showSchedule: boolean = false;
   scheduleShown: number = 12;
   myHouses: any[] = [];
+  sourceHouse: string = '';
 
   oninit(vnode: any) {
     super.oninit(vnode);
@@ -362,7 +363,10 @@ class MortgagePage extends Component {
                       'button.Button',
                       {
                         type: 'button',
-                        onclick: () => this.setTotalPrice(Number(h.sale_total_price)),
+                        onclick: () => {
+                          this.setTotalPrice(Number(h.sale_total_price));
+                          this.sourceHouse = `${h.community}${h.building}${h.unit}${h.room_no}${h.layout_name ? ' · ' + h.layout_name : ''}`;
+                        },
                       },
                       `${h.building}${h.unit}${h.room_no} · 总价 ¥${fmt(Number(h.sale_total_price))}` +
                         (h.forecast_area ? ` · ${h.forecast_area}㎡` : '')
@@ -404,10 +408,13 @@ class MortgagePage extends Component {
                 `房屋总价（${this.priceUnit === 'wan' ? '万元' : '元'}）`,
                 this.moneyInput(
                   String(round2(total / priceScale)),
-                  (v) => this.setTotalPrice(num(v) * priceScale),
+                  (v) => {
+                    this.setTotalPrice(num(v) * priceScale);
+                    this.sourceHouse = '';
+                  },
                   { step: this.priceUnit === 'wan' ? '1' : '10000' }
                 ),
-                `¥${fmt(total)}（${wan(total)}）`
+                `¥${fmt(total)}（${wan(total)}）` + (this.sourceHouse ? ` · 来源：我的房屋 ${this.sourceHouse}` : '')
               ),
             ]),
             m('div', { style: 'flex:1 1 120px;' }, [
