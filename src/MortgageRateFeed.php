@@ -28,8 +28,8 @@ class MortgageRateFeed extends AbstractModel
         return [
             'lpr_5y' => 3.50,
             'sz_commercial' => 3.05,
-            'gjj_5y' => 2.10,
-            'gjj_over5y' => 2.60,
+            'gjj_5y' => 2.35,
+            'gjj_over5y' => 2.85,
         ];
     }
 

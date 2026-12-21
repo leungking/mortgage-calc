@@ -17,8 +17,8 @@ final class MortgageSchedule
 {
     const DEFAULT_COMMERCIAL_RATE = 3.05;
     const DEFAULT_LPR_5Y = 3.5;
-    const DEFAULT_GJJ_RATE = 2.6;
-    const DEFAULT_GJJ_RATE_5Y = 2.1;
+    const DEFAULT_GJJ_RATE = 2.85; // 首套5年以上，2025-05-08下调后
+    const DEFAULT_GJJ_RATE_5Y = 2.35; // 首套5年及以下，2025-05-08下调后
     const MAX_TERM_MONTHS = 684;
     /** Default combined-loan provident-fund cap (admin setting overrides). */
     const DEFAULT_PROVIDENT_CAP = 700000;
