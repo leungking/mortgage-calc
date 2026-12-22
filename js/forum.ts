@@ -143,9 +143,9 @@ const INPUT_STYLE: any = {
   width: '100%',
   boxSizing: 'border-box',
   fontSize: '16px',
-  color: '#111827',
-  backgroundColor: '#ffffff',
-  border: '1px solid #cbd5e1',
+  color: 'var(--text-color)',
+  backgroundColor: 'var(--body-bg)',
+  border: '1px solid color-mix(in srgb, var(--muted-color) 35%, transparent)',
   borderRadius: '6px',
   padding: '10px 12px',
 };
@@ -161,7 +161,7 @@ const SELECT_STYLE: any = {
   backgroundPosition: 'right 12px center',
   backgroundSize: '12px 8px',
 };
-const HINT_STYLE: any = { fontSize: '14px', color: '#6b7280', margin: '4px 0 0' };
+const HINT_STYLE: any = { fontSize: '14px', color: 'var(--muted-color)', margin: '4px 0 0' };
 
 // NOTE: Flarum 2.x DefaultResolver only accepts Component subclasses as
 // route components; a plain object component silently redirects home.
@@ -346,7 +346,7 @@ class MortgagePage extends Component {
         'div.HooeyMortgage',
         {
           style:
-            'border:1px solid #e2e8f0; border-radius:8px; padding:16px; margin-bottom:12px; max-width:720px; background:#fff;',
+            'border:1px solid color-mix(in srgb, var(--muted-color) 35%, transparent); border-radius:8px; padding:16px; margin-bottom:12px; max-width:720px; background:var(--body-bg);',
         },
         [
           m('h2', '房贷计算器'),
@@ -623,7 +623,7 @@ class MortgagePage extends Component {
           errors.length
             ? m(
                 'ul',
-                { style: 'color:#dc2626; font-size:16px;' },
+                { style: 'color:color-mix(in srgb, #dc2626 60%, var(--text-color)); font-size:16px;' },
                 errors.map((e) => m('li', e))
               )
             : sched
@@ -634,7 +634,7 @@ class MortgagePage extends Component {
                   sched.parts.map((p: any) =>
                     m(
                       'div',
-                      { style: 'margin-left:16px; color:#374151;' },
+                      { style: 'margin-left:16px; color:var(--text-color);' },
                       `${p.label}：¥${fmt(p.principal)} · 年利率 ${p.rate}% · ` +
                         (this.method === 'equal'
                           ? `月供 ¥${fmt(p.firstPayment)}`
@@ -656,7 +656,7 @@ class MortgagePage extends Component {
                   ]),
                   m('div', `还款期数：${sched.count} 期`),
                   base
-                    ? m('div', { style: 'color:#15803d;' }, [
+                    ? m('div', { style: 'color:color-mix(in srgb, #15803d 60%, var(--text-color));' }, [
                         `提前还款 ¥${fmt(sched.totalExtra)} 后：省利息 ¥${fmt(round2(base.totalInterest - sched.totalInterest))}` +
                           (this.earlyMode === 'shorten_term'
                             ? `，期数 ${base.count} → ${sched.count} 期`
@@ -692,7 +692,7 @@ class MortgagePage extends Component {
                                   '提前还款',
                                   '剩余本金',
                                 ].map((h) =>
-                                  m('th', { style: 'border:1px solid #e5e7eb; padding:6px 8px; text-align:left;' }, h)
+                                  m('th', { style: 'border:1px solid color-mix(in srgb, var(--muted-color) 35%, transparent); padding:6px 8px; text-align:left;' }, h)
                                 )
                               )
                             ),
@@ -700,18 +700,18 @@ class MortgagePage extends Component {
                               'tbody',
                               sched.periods.slice(0, this.scheduleShown).map((p: any) =>
                                 m('tr', [
-                                  m('td', { style: 'border:1px solid #e5e7eb; padding:6px 8px;' }, p.n),
-                                  m('td', { style: 'border:1px solid #e5e7eb; padding:6px 8px;' }, fmt(p.principal)),
-                                  m('td', { style: 'border:1px solid #e5e7eb; padding:6px 8px;' }, fmt(p.interest)),
+                                  m('td', { style: 'border:1px solid color-mix(in srgb, var(--muted-color) 35%, transparent); padding:6px 8px;' }, p.n),
+                                  m('td', { style: 'border:1px solid color-mix(in srgb, var(--muted-color) 35%, transparent); padding:6px 8px;' }, fmt(p.principal)),
+                                  m('td', { style: 'border:1px solid color-mix(in srgb, var(--muted-color) 35%, transparent); padding:6px 8px;' }, fmt(p.interest)),
                                   ...(this.loanType === 'combined'
                                     ? [
-                                        m('td', { style: 'border:1px solid #e5e7eb; padding:6px 8px;' }, fmt(p.byPart.gjj || 0)),
-                                        m('td', { style: 'border:1px solid #e5e7eb; padding:6px 8px;' }, fmt(p.byPart.commercial || 0)),
+                                        m('td', { style: 'border:1px solid color-mix(in srgb, var(--muted-color) 35%, transparent); padding:6px 8px;' }, fmt(p.byPart.gjj || 0)),
+                                        m('td', { style: 'border:1px solid color-mix(in srgb, var(--muted-color) 35%, transparent); padding:6px 8px;' }, fmt(p.byPart.commercial || 0)),
                                       ]
                                     : []),
-                                  m('td', { style: 'border:1px solid #e5e7eb; padding:6px 8px;' }, fmt(p.payment)),
-                                  m('td', { style: 'border:1px solid #e5e7eb; padding:6px 8px;' }, p.extra ? fmt(p.extra) : '—'),
-                                  m('td', { style: 'border:1px solid #e5e7eb; padding:6px 8px;' }, fmt(p.remaining)),
+                                  m('td', { style: 'border:1px solid color-mix(in srgb, var(--muted-color) 35%, transparent); padding:6px 8px;' }, fmt(p.payment)),
+                                  m('td', { style: 'border:1px solid color-mix(in srgb, var(--muted-color) 35%, transparent); padding:6px 8px;' }, p.extra ? fmt(p.extra) : '—'),
+                                  m('td', { style: 'border:1px solid color-mix(in srgb, var(--muted-color) 35%, transparent); padding:6px 8px;' }, fmt(p.remaining)),
                                 ])
                               )
                             ),

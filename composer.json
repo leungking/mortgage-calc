@@ -3,7 +3,7 @@
   "description": "Mortgage calculator page, personal loan plans and reference-rate feed for the community forum.",
   "type": "flarum-extension",
   "license": "MIT",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "require": {
     "php": "^8.3",
     "flarum/core": "^2.1",
