@@ -7,6 +7,7 @@ use Hooey\MortgageCalc\Api\Controllers\MortgagePlanController;
 use Hooey\MortgageCalc\Api\Controllers\MortgageRateChangeController;
 use Hooey\MortgageCalc\Api\Controllers\MortgageRateFeedController;
 use Hooey\MortgageCalc\Api\Controllers\MortgageSettingsController;
+use Hooey\MortgageCalc\MortgageRateFeed;
 use Hooey\MortgageCalc\MortgageSchedule;
 
 return [
@@ -21,7 +22,35 @@ return [
 
     (new Extend\Settings())
         ->default('hooey-mortgage-calc.provident_cap', (string) MortgageSchedule::DEFAULT_PROVIDENT_CAP)
-        ->serializeToForum('hooeyMortgageProvidentCap', 'hooey-mortgage-calc.provident_cap'),
+        ->default('hooey-mortgage-calc.quota_balance_multiple', '16')
+        ->default('hooey-mortgage-calc.quota_cap_single', '700000')
+        ->default('hooey-mortgage-calc.quota_cap_joint', '1300000')
+        ->default('hooey-mortgage-calc.quota_uplift_first', '60')
+        ->default('hooey-mortgage-calc.quota_uplift_new_family', '50')
+        ->default('hooey-mortgage-calc.quota_uplift_multi_child', '70')
+        ->default('hooey-mortgage-calc.quota_uplift_affordable', '40')
+        ->default('hooey-mortgage-calc.quota_no_withdraw_uplift', '10')
+        ->default('hooey-mortgage-calc.quota_repayment_ratio', '50')
+        ->serializeToForum('hooeyMortgageProvidentCap', 'hooey-mortgage-calc.provident_cap')
+        ->serializeToForum('hooeyMortgageQuota_balance_multiple', 'hooey-mortgage-calc.quota_balance_multiple', 'floatval')
+        ->serializeToForum('hooeyMortgageQuota_cap_single', 'hooey-mortgage-calc.quota_cap_single', 'floatval')
+        ->serializeToForum('hooeyMortgageQuota_cap_joint', 'hooey-mortgage-calc.quota_cap_joint', 'floatval')
+        ->serializeToForum('hooeyMortgageQuota_uplift_first', 'hooey-mortgage-calc.quota_uplift_first', 'floatval')
+        ->serializeToForum('hooeyMortgageQuota_uplift_new_family', 'hooey-mortgage-calc.quota_uplift_new_family', 'floatval')
+        ->serializeToForum('hooeyMortgageQuota_uplift_multi_child', 'hooey-mortgage-calc.quota_uplift_multi_child', 'floatval')
+        ->serializeToForum('hooeyMortgageQuota_uplift_affordable', 'hooey-mortgage-calc.quota_uplift_affordable', 'floatval')
+        ->serializeToForum('hooeyMortgageQuota_no_withdraw_uplift', 'hooey-mortgage-calc.quota_no_withdraw_uplift', 'floatval')
+        ->serializeToForum('hooeyMortgageQuota_repayment_ratio', 'hooey-mortgage-calc.quota_repayment_ratio', 'floatval')
+        // Current reference rates (admin-maintained feed) for the
+        // calculator prefill, guests included; guarded so a missing
+        // table can never break forum payloads.
+        ->serializeToForum('hooeyMortgageRates', 'hooey-mortgage-calc.provident_cap', function () {
+            try {
+                return MortgageRateFeed::latest();
+            } catch (\Throwable $e) {
+                return null;
+            }
+        }),
 
     (new Extend\Routes('api'))
         ->get('/hooey/mortgages', 'hooey.mortgages.index', MortgagePlanController::class)

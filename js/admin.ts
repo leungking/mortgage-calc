@@ -5,8 +5,22 @@ import m from 'mithril';
 const RATE_KEYS: Record<string, string> = {
   lpr_5y: 'LPR 5年期',
   sz_commercial: '深圳商贷',
-  gjj_5y: '公积金5年以下',
-  gjj_over5y: '公积金5年以上',
+  gjj_first_5y: '公积金首套5年及以下',
+  gjj_first_over5y: '公积金首套5年以上',
+  gjj_second_5y: '公积金二套5年及以下',
+  gjj_second_over5y: '公积金二套5年以上',
+};
+
+const QUOTA_FIELDS: Record<string, string> = {
+  balance_multiple: '账户余额倍数',
+  cap_single: '单独申请最高额度（元）',
+  cap_joint: '共同申请最高额度（元）',
+  uplift_first: '首套上浮（%）',
+  uplift_new_family: '初婚初育上浮（%）',
+  uplift_multi_child: '多子女上浮（%）',
+  uplift_affordable: '保障性住房上浮（%）',
+  no_withdraw_uplift: '三年未提取提高（%）',
+  repayment_ratio: '月供占缴存基数上限（%）',
 };
 
 function req(method: string, url: string, body?: any) {
@@ -21,6 +35,8 @@ function errText(e: any): string {
 // residences admin): provident cap setting + reference-rate feed entry.
 class MortgageAdminPage extends ExtensionPage {
   cap: string = '';
+  quota: any = {};
+  quotaNotice: string = '';
   rates: any = null;
   notice: string = '';
   error: string = '';
@@ -36,6 +52,7 @@ class MortgageAdminPage extends ExtensionPage {
     req('GET', '/api/hooey/admin/mortgage-settings').then(
       (res: any) => {
         this.cap = String(res.data?.provident_cap ?? '');
+        this.quota = res.data || {};
         m.redraw();
       },
       (e: any) => {
@@ -68,6 +85,18 @@ class MortgageAdminPage extends ExtensionPage {
         this.busy = false;
         m.redraw();
       }
+    );
+  }
+
+  saveQuota() {
+    this.busy = true;
+    this.quotaNotice = '';
+    this.error = '';
+    const body: any = {};
+    Object.keys(QUOTA_FIELDS).forEach((k) => { body['quota_' + k] = Number(this.quota['quota_' + k]); });
+    req('PATCH', '/api/hooey/admin/mortgage-settings', body).then(
+      (res: any) => { this.quota = res.data || this.quota; this.quotaNotice = '额度试算参数已保存。'; this.busy = false; m.redraw(); },
+      (e: any) => { this.error = errText(e); this.busy = false; m.redraw(); }
     );
   }
 
@@ -121,6 +150,17 @@ class MortgageAdminPage extends ExtensionPage {
         })
       ),
       m('button.Button.Button--primary', { type: 'button', disabled: this.busy, onclick: () => this.saveCap() }, '保存上限'),
+
+      m('h3', { style: { marginTop: '24px' } }, '公积金额度试算参数（深圳规则）'),
+      this.quotaNotice ? m('div.Alert.Alert--success', this.quotaNotice) : null,
+      m('p', '前台额度试算按这些参数计算，政策调整时改这里即可，不用改代码。'),
+      ...Object.keys(QUOTA_FIELDS).map((k) =>
+        field(QUOTA_FIELDS[k], m('input.FormControl', {
+          type: 'number', step: 'any', min: 0, value: this.quota['quota_' + k] ?? '',
+          oninput: (e: any) => { this.quota['quota_' + k] = e.target.value; },
+        }))
+      ),
+      m('button.Button.Button--primary', { type: 'button', disabled: this.busy, onclick: () => this.saveQuota() }, '保存额度参数'),
 
       m('h3', { style: { marginTop: '24px' } }, '参考利率'),
       this.rates

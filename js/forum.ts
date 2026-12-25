@@ -20,9 +20,23 @@ function wan(n: number): string {
   return '约 ' + (n / 10000).toLocaleString('zh-CN', { maximumFractionDigits: 2 }) + ' 万元';
 }
 
-// 公积金首套利率（2025-05-08 下调后）：5年及以下 2.35%，5年以上 2.85%。
-function defaultGjjRate(months: number): string {
-  return months <= 60 ? '2.35' : '2.85';
+// 公积金利率预填：优先后台参考利率（管理员维护），无则用深圳公积金
+// 中心现行值：首套 2.1/2.6，二套 2.525/3.075（5年及以下/5年以上）。
+const GJJ_FALLBACK: Record<string, number> = {
+  gjj_first_5y: 2.1, gjj_first_over5y: 2.6, gjj_second_5y: 2.525, gjj_second_over5y: 3.075,
+};
+function gjjRateValue(houseType: string, months: number): number {
+  const key = 'gjj_' + houseType + (months <= 60 ? '_5y' : '_over5y');
+  const feed = (app as any).forum?.attribute?.('hooeyMortgageRates');
+  const v = feed && feed[key] ? Number(feed[key].rate) : NaN;
+  return v > 0 ? v : GJJ_FALLBACK[key];
+}
+function defaultGjjRate(months: number, houseType: string = 'first'): string {
+  return String(gjjRateValue(houseType, months));
+}
+function quotaParam(key: string, fallback: number): number {
+  const v = Number((app as any).forum?.attribute?.('hooeyMortgageQuota_' + key));
+  return isNaN(v) ? fallback : v;
 }
 
 function monthlyPayment(principal: number, annualRate: number, method: string, n: number): number {
@@ -174,7 +188,8 @@ class MortgagePage extends Component {
   downAmount: string = '400000';
   loanTotal: string = '1600000';
   gjjAmount: string = '700000';
-  gjjRate: string = '2.85';
+  houseType: string = 'first'; // first 首套 | second 二套
+  gjjRate: string = '2.6';
   gjjRateTouched: boolean = false;
   comRate: string = '3.05';
   termYears: string = '30';
@@ -187,6 +202,13 @@ class MortgagePage extends Component {
   scheduleShown: number = 12;
   myHouses: any[] = [];
   sourceHouse: string = '';
+  quotaBalance: string = '';
+  quotaBase: string = '';
+  quotaJoint: boolean = false;
+  quotaNewFamily: boolean = false;
+  quotaMultiChild: boolean = false;
+  quotaAffordable: boolean = false;
+  quotaNoWithdraw: boolean = false;
 
   oninit(vnode: any) {
     super.oninit(vnode);
@@ -250,7 +272,7 @@ class MortgagePage extends Component {
   setTerm(years: string, custom: string) {
     this.termYears = years;
     this.customMonths = custom;
-    if (!this.gjjRateTouched) this.gjjRate = defaultGjjRate(this.months());
+    if (!this.gjjRateTouched) this.gjjRate = defaultGjjRate(this.months(), this.houseType);
   }
 
   parts(): PartInput[] {
@@ -264,6 +286,31 @@ class MortgagePage extends Component {
       { key: 'gjj', label: '公积金贷款', principal: gjj, rate: num(this.gjjRate) },
       { key: 'commercial', label: '商业贷款', principal: round2(loan - gjj), rate: num(this.comRate) },
     ];
+  }
+
+  quota() {
+    const balance = num(this.quotaBalance);
+    const base = num(this.quotaBase);
+    const byBalance0 = balance * quotaParam('balance_multiple', 16);
+    const byBalance = this.quotaNoWithdraw ? byBalance0 * (1 + quotaParam('no_withdraw_uplift', 10) / 100) : byBalance0;
+    let uplift = this.houseType === 'first' ? quotaParam('uplift_first', 60) : 0;
+    let family = 0;
+    if (this.quotaNewFamily) family = Math.max(family, quotaParam('uplift_new_family', 50));
+    if (this.quotaMultiChild) family = Math.max(family, quotaParam('uplift_multi_child', 70));
+    uplift += family;
+    if (this.quotaAffordable) uplift += quotaParam('uplift_affordable', 40);
+    const capBase = this.quotaJoint ? quotaParam('cap_joint', 1300000) : quotaParam('cap_single', 700000);
+    const byCap = capBase * (1 + uplift / 100);
+    let byRepay: number | null = null;
+    if (base > 0) {
+      const monthlyCap = (base * quotaParam('repayment_ratio', 50)) / 100;
+      const r = num(this.gjjRate) / 100 / 12;
+      const n = this.months();
+      byRepay = r > 0 ? (monthlyCap * (1 - Math.pow(1 + r, -n))) / r : monthlyCap * n;
+    }
+    let q = Math.min(byBalance, byCap);
+    if (byRepay !== null) q = Math.min(q, byRepay);
+    return { quota: round2(Math.max(0, q)), byBalance: round2(byBalance), byCap: round2(byCap), byRepay: byRepay === null ? null : round2(byRepay), uplift };
   }
 
   errors(): string[] {
@@ -350,7 +397,10 @@ class MortgagePage extends Component {
         },
         [
           m('h2', '房贷计算器'),
-          m('p', { style: HINT_STYLE }, '纯前端计算，结果仅供参考。公积金利率为首套预填（5年及以下 2.35%、5年以上 2.85%），商贷按合同利率修改；以银行/公积金中心审批为准。'),
+          m('p', { style: HINT_STYLE }, [
+            `纯前端计算，结果仅供参考。公积金利率按首套/二套与期限预填（首套 ${gjjRateValue('first', 60)}%/${gjjRateValue('first', 61)}%，二套 ${gjjRateValue('second', 60)}%/${gjjRateValue('second', 61)}%，后台可维护），商贷按合同利率修改；以银行/公积金中心审批为准。`,
+            m('a', { href: 'https://zjj.sz.gov.cn/ztfw/zfgjj/dkjsq/index.html', target: '_blank', rel: 'noopener' }, '深圳公积金官方计算器'),
+          ]),
 
           this.myHouses.length
             ? m('div', { style: 'margin:12px 0;' }, [
@@ -390,6 +440,20 @@ class MortgagePage extends Component {
                 this.gjjAmount = String(Math.min(this.providentCap(), loan));
             }
           ),
+          this.loanType !== 'commercial'
+            ? this.choiceRow(
+                '公积金套数',
+                [
+                  ['first', '首套房'],
+                  ['second', '第二套房'],
+                ],
+                this.houseType,
+                (v) => {
+                  this.houseType = v;
+                  if (!this.gjjRateTouched) this.gjjRate = defaultGjjRate(this.months(), v);
+                }
+              )
+            : null,
           this.choiceRow(
             '还款方式',
             [
@@ -497,7 +561,7 @@ class MortgagePage extends Component {
                         this.gjjRateTouched = true;
                       },
                     }),
-                    '首套预填，可改'
+                    (this.houseType === 'first' ? '首套' : '二套') + '预填，可改'
                   ),
                 ]),
               ])
@@ -618,6 +682,45 @@ class MortgagePage extends Component {
               : null,
           ]),
 
+          this.loanType !== 'commercial'
+            ? m('div', { style: 'border:1px dashed color-mix(in srgb, var(--muted-color) 45%, transparent); border-radius:8px; padding:12px; margin-bottom:12px;' }, [
+                m('h3', { style: 'margin-top:0;' }, '公积金贷款额度试算（深圳规则）'),
+                m('p', { style: HINT_STYLE }, '可贷额度取三者最小：账户余额×倍数、最高额度（含上浮）、还款能力（等额本息月供不超过缴存基数的一定比例）。参数后台可维护，测算仅供参考，不作为贷款申请依据。'),
+                m('div', { style: 'display:flex; flex-wrap:wrap; gap:12px; margin-top:8px;' }, [
+                  m('div', { style: 'flex:1 1 200px;' }, [this.field('公积金账户余额（元）', this.moneyInput(this.quotaBalance, (v) => { this.quotaBalance = v; }, { step: '1000' }))]),
+                  m('div', { style: 'flex:1 1 200px;' }, [this.field('缴存基数合计（元/月，可空）', this.moneyInput(this.quotaBase, (v) => { this.quotaBase = v; }, { step: '100' }))]),
+                ]),
+                m('div', { style: 'display:flex; flex-wrap:wrap; gap:16px; font-size:16px;' },
+                  ([
+                    ['quotaJoint', '共同申请（两人及以上）'],
+                    ['quotaNewFamily', '初婚初育家庭'],
+                    ['quotaMultiChild', '两个及以上子女家庭'],
+                    ['quotaAffordable', '购买保障性住房'],
+                    ['quotaNoWithdraw', '连续三年以上未提取'],
+                  ] as [string, string][]).map(([k, label]) =>
+                    m('label', { style: 'display:flex; gap:6px; align-items:center;' }, [
+                      m('input', { type: 'checkbox', checked: (this as any)[k], onchange: (e: any) => { (this as any)[k] = e.target.checked; } }),
+                      label,
+                    ])
+                  )
+                ),
+                num(this.quotaBalance) > 0
+                  ? m('div', { style: 'font-size:16px; line-height:1.8; margin-top:8px;' }, [
+                      m('div', `按余额：¥${fmt(this.quota().byBalance)}；按最高额度（上浮 ${this.quota().uplift}%）：¥${fmt(this.quota().byCap)}` + (this.quota().byRepay !== null ? `；按还款能力：¥${fmt(this.quota().byRepay as number)}` : '')),
+                      m('div', [m('strong', `试算可贷额度：¥${fmt(this.quota().quota)}（${wan(this.quota().quota)}）`)]),
+                      m('button.Button', {
+                        type: 'button',
+                        style: 'margin-top:8px;',
+                        onclick: () => {
+                          const q = Math.min(this.quota().quota, num(this.loanTotal));
+                          if (this.loanType === 'combined') this.gjjAmount = String(round2(q));
+                          else this.setLoanTotal(q);
+                        },
+                      }, '带入公积金贷款额'),
+                    ])
+                  : m('p', { style: HINT_STYLE }, '填账户余额后显示试算额度。'),
+              ])
+            : null,
           m('hr'),
           m('h3', '计算结果'),
           errors.length

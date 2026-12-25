@@ -17,8 +17,10 @@ final class MortgageSchedule
 {
     const DEFAULT_COMMERCIAL_RATE = 3.05;
     const DEFAULT_LPR_5Y = 3.5;
-    const DEFAULT_GJJ_RATE = 2.85; // 首套5年以上，2025-05-08下调后
-    const DEFAULT_GJJ_RATE_5Y = 2.35; // 首套5年及以下，2025-05-08下调后
+    const DEFAULT_GJJ_RATE = 2.6; // 首套5年以上（深圳公积金中心现行）
+    const DEFAULT_GJJ_RATE_5Y = 2.1; // 首套5年及以下
+    const DEFAULT_GJJ_SECOND_RATE = 3.075; // 二套5年以上
+    const DEFAULT_GJJ_SECOND_RATE_5Y = 2.525; // 二套5年及以下
     const MAX_TERM_MONTHS = 684;
     /** Default combined-loan provident-fund cap (admin setting overrides). */
     const DEFAULT_PROVIDENT_CAP = 700000;
@@ -38,11 +40,62 @@ final class MortgageSchedule
         return ['reduce_payment' => '减少月供', 'shorten_term' => '缩短年限'];
     }
 
-    public static function defaultRates($termMonths): array
+    public static function defaultRates($termMonths, $houseType = 'first'): array
     {
+        $short = (int) $termMonths <= 60;
+        $gjj = $houseType === 'second'
+            ? ($short ? self::DEFAULT_GJJ_SECOND_RATE_5Y : self::DEFAULT_GJJ_SECOND_RATE)
+            : ($short ? self::DEFAULT_GJJ_RATE_5Y : self::DEFAULT_GJJ_RATE);
+        return ['commercial' => self::DEFAULT_COMMERCIAL_RATE, 'gjj' => $gjj];
+    }
+
+    /**
+     * Shenzhen provident-fund quota trial (official calculator rules):
+     * balance x multiple (x1.1 after 3 years without withdrawal), capped
+     * by base cap x (1 + uplifts) and by repayment ability (equal-
+     * installment monthly payment <= contribution base x ratio).
+     * All parameters are admin-configurable; defaults are the values
+     * published by the Shenzhen housing fund centre (2026-04-30 rules).
+     */
+    public static function providentQuota(array $in, array $params = []): array
+    {
+        $p = array_merge([
+            'balance_multiple' => 16.0, 'cap_single' => 700000.0, 'cap_joint' => 1300000.0,
+            'uplift_first' => 60.0, 'uplift_new_family' => 50.0, 'uplift_multi_child' => 70.0,
+            'uplift_affordable' => 40.0, 'no_withdraw_uplift' => 10.0, 'repayment_ratio' => 50.0,
+        ], $params);
+        $balance = max(0.0, (float) ($in['balance'] ?? 0));
+        $base = max(0.0, (float) ($in['contribution_base'] ?? 0));
+        $byBalance = $balance * (float) $p['balance_multiple'];
+        if (!empty($in['no_withdraw_3y'])) {
+            $byBalance *= 1 + (float) $p['no_withdraw_uplift'] / 100;
+        }
+        $uplift = 0.0;
+        if (!empty($in['first_home'])) $uplift += (float) $p['uplift_first'];
+        // 初婚初育与多子女不叠加，取高者
+        $family = 0.0;
+        if (!empty($in['new_family'])) $family = max($family, (float) $p['uplift_new_family']);
+        if (!empty($in['multi_child'])) $family = max($family, (float) $p['uplift_multi_child']);
+        $uplift += $family;
+        if (!empty($in['affordable'])) $uplift += (float) $p['uplift_affordable'];
+        $capBase = !empty($in['joint']) ? (float) $p['cap_joint'] : (float) $p['cap_single'];
+        $byCap = $capBase * (1 + $uplift / 100);
+        $byRepay = null;
+        $months = max(1, (int) ($in['term_months'] ?? 360));
+        $rate = max(0.0, (float) ($in['rate'] ?? self::DEFAULT_GJJ_RATE));
+        if ($base > 0) {
+            $monthlyCap = $base * (float) $p['repayment_ratio'] / 100;
+            $r = $rate / 100 / 12;
+            $byRepay = $r > 0 ? $monthlyCap * (1 - pow(1 + $r, -$months)) / $r : $monthlyCap * $months;
+        }
+        $quota = min($byBalance, $byCap);
+        if ($byRepay !== null) $quota = min($quota, $byRepay);
         return [
-            'commercial' => self::DEFAULT_COMMERCIAL_RATE,
-            'gjj' => ((int) $termMonths <= 60) ? self::DEFAULT_GJJ_RATE_5Y : self::DEFAULT_GJJ_RATE,
+            'quota' => round(max(0.0, $quota), 2),
+            'by_balance' => round($byBalance, 2),
+            'by_cap' => round($byCap, 2),
+            'by_repayment' => $byRepay === null ? null : round($byRepay, 2),
+            'uplift_percent' => $uplift,
         ];
     }
 

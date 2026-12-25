@@ -18,8 +18,12 @@ class MortgageRateFeed extends AbstractModel
         return [
             'lpr_5y' => 'LPR 5年期',
             'sz_commercial' => '深圳商贷',
-            'gjj_5y' => '公积金5年以下',
-            'gjj_over5y' => '公积金5年以上',
+            'gjj_first_5y' => '公积金首套5年及以下',
+            'gjj_first_over5y' => '公积金首套5年以上',
+            'gjj_second_5y' => '公积金二套5年及以下',
+            'gjj_second_over5y' => '公积金二套5年以上',
+            'gjj_5y' => '公积金首套5年及以下（旧键）',
+            'gjj_over5y' => '公积金首套5年以上（旧键）',
         ];
     }
 
@@ -28,8 +32,12 @@ class MortgageRateFeed extends AbstractModel
         return [
             'lpr_5y' => 3.50,
             'sz_commercial' => 3.05,
-            'gjj_5y' => 2.35,
-            'gjj_over5y' => 2.85,
+            'gjj_first_5y' => 2.1,
+            'gjj_first_over5y' => 2.6,
+            'gjj_second_5y' => 2.525,
+            'gjj_second_over5y' => 3.075,
+            'gjj_5y' => 2.1,
+            'gjj_over5y' => 2.6,
         ];
     }
 
@@ -75,8 +83,13 @@ class MortgageRateFeed extends AbstractModel
      * Latest value per key in force today. Future-dated rows are stored
      * but do not apply until their effective date.
      */
+    private static ?array $latestCache = null;
+
     public static function latest(): array
     {
+        if (static::$latestCache !== null) {
+            return static::$latestCache;
+        }
         static::ensureDefaults();
 
         $today = Carbon::today()->toDateString();
@@ -106,7 +119,7 @@ class MortgageRateFeed extends AbstractModel
             ] : ['label' => $label, 'rate' => null, 'effective_date' => null, 'source' => null];
         }
 
-        return $out;
+        return static::$latestCache = $out;
     }
 
     public static function latestRate(string $key): ?float

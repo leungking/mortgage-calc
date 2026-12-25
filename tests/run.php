@@ -95,5 +95,16 @@ $tie = [
 ];
 eq('same-date tie: highest id wins', MortgageSchedule::selectRateAsOf($tie, '2026-12-21')['rate_value'], 3.3);
 
+// Provident quota trial (Shenzhen rules) + first/second rates.
+$q = MortgageSchedule::providentQuota(['balance' => 50000, 'first_home' => true]);
+eq('quota by balance 50000x16', $q['quota'], 800000);
+eq('quota cap first-home uplift', $q['by_cap'], 1120000);
+$q2 = MortgageSchedule::providentQuota(['balance' => 300000, 'contribution_base' => 20000, 'joint' => true, 'first_home' => true, 'multi_child' => true, 'affordable' => true, 'term_months' => 360, 'rate' => 2.6]);
+eq('quota uplift stacks to 170', $q2['uplift_percent'], 170);
+eq('quota joint cap 3510000', $q2['by_cap'], 3510000);
+check('quota repayment cap binds', $q2['quota'] === $q2['by_repayment'] && $q2['quota'] < $q2['by_cap']);
+eq('first-home short rate 2.1', MortgageSchedule::defaultRates(60)['gjj'], 2.1);
+eq('second-home long rate 3.075', MortgageSchedule::defaultRates(360, 'second')['gjj'], 3.075);
+
 echo $fail === 0 ? "\nALL PASS\n" : "\n$fail FAILURES\n";
 exit($fail === 0 ? 0 : 1);
