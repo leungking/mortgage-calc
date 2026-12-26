@@ -398,7 +398,7 @@ class MortgagePage extends Component {
         [
           m('h2', '房贷计算器'),
           m('p', { style: HINT_STYLE }, [
-            `纯前端计算，结果仅供参考。公积金利率按首套/二套与期限预填（首套 ${gjjRateValue('first', 60)}%/${gjjRateValue('first', 61)}%，二套 ${gjjRateValue('second', 60)}%/${gjjRateValue('second', 61)}%，后台可维护），商贷按合同利率修改；以银行/公积金中心审批为准。`,
+            '结果仅供参考，以银行/公积金中心审批为准。',
             m('a', { href: 'https://zjj.sz.gov.cn/ztfw/zfgjj/dkjsq/index.html', target: '_blank', rel: 'noopener' }, '深圳公积金官方计算器'),
           ]),
 
@@ -685,7 +685,7 @@ class MortgagePage extends Component {
           this.loanType !== 'commercial'
             ? m('div', { style: 'border:1px dashed color-mix(in srgb, var(--muted-color) 45%, transparent); border-radius:8px; padding:12px; margin-bottom:12px;' }, [
                 m('h3', { style: 'margin-top:0;' }, '公积金贷款额度试算（深圳规则）'),
-                m('p', { style: HINT_STYLE }, '可贷额度取三者最小：账户余额×倍数、最高额度（含上浮）、还款能力（等额本息月供不超过缴存基数的一定比例）。参数后台可维护，测算仅供参考，不作为贷款申请依据。'),
+                m('p', { style: HINT_STYLE }, '可贷额度取三者最小值。测算仅供参考。'),
                 m('div', { style: 'display:flex; flex-wrap:wrap; gap:12px; margin-top:8px;' }, [
                   m('div', { style: 'flex:1 1 200px;' }, [this.field('公积金账户余额（元）', this.moneyInput(this.quotaBalance, (v) => { this.quotaBalance = v; }, { step: '1000' }))]),
                   m('div', { style: 'flex:1 1 200px;' }, [this.field('缴存基数合计（元/月，可空）', this.moneyInput(this.quotaBase, (v) => { this.quotaBase = v; }, { step: '100' }))]),
