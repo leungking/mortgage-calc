@@ -921,6 +921,23 @@ class MortgagePage extends Component {
 }
 
 class MortgageRepaymentDueNotification extends Notification {
+  // System notification avatar: teal circle + white bell (no user avatar,
+  // no blank circle — the blueprint has no fromUser).
+  view(vnode: any) {
+    const v: any = super.view(vnode);
+    if (v && v.attrs) {
+      v.attrs.avatar = m(
+        'span.Avatar.SystemNotificationAvatar',
+        {
+          title: '系统通知',
+          'aria-label': '系统通知',
+          style: 'background:linear-gradient(135deg,#0e7c86,#0a5c66);color:#fff;',
+        },
+        m('i.fas.fa-bell', { 'aria-hidden': 'true' })
+      );
+    }
+    return v;
+  }
   icon() {
     return 'fas fa-calendar-check';
   }
