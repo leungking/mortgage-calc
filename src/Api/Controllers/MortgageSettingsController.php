@@ -3,6 +3,7 @@
 namespace Hooey\MortgageCalc\Api\Controllers;
 
 use Flarum\Settings\SettingsRepositoryInterface;
+use Hooey\MortgageCalc\MortgageReminderPolicy;
 use Laminas\Diactoros\Response\JsonResponse;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -49,6 +50,18 @@ class MortgageSettingsController implements RequestHandlerInterface
                 $this->settings->set('hooey-mortgage-calc.quota_'.$key, (string) $value);
             }
 
+            if (array_key_exists('reminder_enabled', $input)) {
+                $this->settings->set('hooey-mortgage-calc.reminder_enabled', !empty($input['reminder_enabled']) ? '1' : '0');
+            }
+
+            if (array_key_exists('reminder_days', $input)) {
+                $days = MortgageReminderPolicy::parseDays((string) $input['reminder_days']);
+                if (!$days) {
+                    return $this->error('提醒天数须为 0–30 的整数，多个用逗号分隔，如 7,1。', 422);
+                }
+                $this->settings->set('hooey-mortgage-calc.reminder_days', implode(',', $days));
+            }
+
             if (array_key_exists('provident_cap', $input)) {
                 $cap = round((float) $input['provident_cap'], 2);
 
@@ -67,7 +80,13 @@ class MortgageSettingsController implements RequestHandlerInterface
 
     private function show(): ResponseInterface
     {
-        $data = ['provident_cap' => $this->providentCap($this->settings)];
+        $data = [
+            'provident_cap' => $this->providentCap($this->settings),
+            'reminder_enabled' => (string) $this->settings->get('hooey-mortgage-calc.reminder_enabled', '1') !== '0',
+            'reminder_days' => implode(',', MortgageReminderPolicy::parseDays(
+                (string) $this->settings->get('hooey-mortgage-calc.reminder_days', MortgageReminderPolicy::DEFAULT_DAYS)
+            ) ?: MortgageReminderPolicy::parseDays(MortgageReminderPolicy::DEFAULT_DAYS)),
+        ];
         foreach (self::QUOTA_PARAMS as $key => $range) {
             $data['quota_'.$key] = (float) $this->settings->get('hooey-mortgage-calc.quota_'.$key);
         }

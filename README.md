@@ -37,6 +37,17 @@ Flarum 2.1 / PHP ^8.3 扩展：`/mortgage` 独立计算器页、个人贷款方�
   同类型同日期重复提交为修正该条。
 - 后台页：扩展设置页可改组合贷公积金上限、额度试算参数（余额倍数、单独/共同最高额度、各上浮比例、还款能力比例）、录入参考利率。
 
+## 还款提醒（1.4.0）
+
+已保存方案的下次还款日前，默认提前 7 天、1 天各发一次站内通知
+（不发邮件），每天 09:00（Asia/Shanghai）由 Flarum schedule 触发
+（宿主 cron 每分钟跑 `flarum schedule:run`）。同一期同一档只发一次
+（去重表 `hooey_mortgage_reminder_logs` 唯一键）；中途启用/漏跑时
+只补发一条最紧急档，不轰炸。用户开关在 `/mortgage` 页（与通知设置
+里同一偏好 `notify_mortgageRepaymentDue_alert`，默认开）；后台可改
+启用状态与提前天数（`reminder_enabled` / `reminder_days`，如 `7,1`）。
+手动：`php flarum mortgage:remind --dry-run`。
+
 ## 设置
 
 - `hooey-mortgage-calc.provident_cap`（默认 `700000`）：组合贷保存时

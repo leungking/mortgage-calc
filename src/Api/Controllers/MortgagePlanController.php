@@ -7,6 +7,7 @@ use Hooey\MortgageCalc\MortgageEarlyRepay;
 use Hooey\MortgageCalc\MortgagePlan;
 use Hooey\MortgageCalc\MortgageRateChange;
 use Hooey\MortgageCalc\MortgageRateFeed;
+use Hooey\MortgageCalc\MortgageReminderLog;
 use Hooey\MortgageCalc\MortgageSchedule;
 use Flarum\Settings\SettingsRepositoryInterface;
 use Hooey\MortgageCalc\MortgageValidationException;
@@ -189,6 +190,7 @@ class MortgagePlanController implements RequestHandlerInterface
         MortgageEarlyRepay::where('plan_id', $plan->id)->delete();
         MortgageConversion::where('plan_id', $plan->id)->delete();
         MortgageRateChange::where('plan_id', $plan->id)->delete();
+        MortgageReminderLog::where('plan_id', $plan->id)->delete();
         $plan->delete();
 
         return new JsonResponse(['data' => ['deleted' => true]]);

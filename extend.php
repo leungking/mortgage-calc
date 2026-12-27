@@ -7,7 +7,11 @@ use Hooey\MortgageCalc\Api\Controllers\MortgagePlanController;
 use Hooey\MortgageCalc\Api\Controllers\MortgageRateChangeController;
 use Hooey\MortgageCalc\Api\Controllers\MortgageRateFeedController;
 use Hooey\MortgageCalc\Api\Controllers\MortgageSettingsController;
+use Hooey\MortgageCalc\Console\MortgageReminderCommand;
+use Hooey\MortgageCalc\Console\MortgageReminderSchedule;
 use Hooey\MortgageCalc\MortgageRateFeed;
+use Hooey\MortgageCalc\MortgageReminderPolicy;
+use Hooey\MortgageCalc\Notification\MortgageRepaymentDueBlueprint;
 use Hooey\MortgageCalc\MortgageSchedule;
 
 return [
@@ -31,6 +35,12 @@ return [
         ->default('hooey-mortgage-calc.quota_uplift_affordable', '40')
         ->default('hooey-mortgage-calc.quota_no_withdraw_uplift', '10')
         ->default('hooey-mortgage-calc.quota_repayment_ratio', '50')
+        // Repayment reminders: in-site only, default 7 and 1 days
+        // before each repayment date, one notification each.
+        ->default('hooey-mortgage-calc.reminder_enabled', '1')
+        ->default('hooey-mortgage-calc.reminder_days', MortgageReminderPolicy::DEFAULT_DAYS)
+        ->serializeToForum('hooeyMortgageReminderEnabled', 'hooey-mortgage-calc.reminder_enabled', 'boolval')
+        ->serializeToForum('hooeyMortgageReminderDays', 'hooey-mortgage-calc.reminder_days')
         ->serializeToForum('hooeyMortgageProvidentCap', 'hooey-mortgage-calc.provident_cap')
         ->serializeToForum('hooeyMortgageQuota_balance_multiple', 'hooey-mortgage-calc.quota_balance_multiple', 'floatval')
         ->serializeToForum('hooeyMortgageQuota_cap_single', 'hooey-mortgage-calc.quota_cap_single', 'floatval')
@@ -68,6 +78,17 @@ return [
         ->post('/hooey/admin/mortgage-rates', 'hooey.admin.mortgage-rates.store', MortgageRateFeedController::class)
         ->get('/hooey/admin/mortgage-settings', 'hooey.admin.mortgage-settings', MortgageSettingsController::class)
         ->patch('/hooey/admin/mortgage-settings', 'hooey.admin.mortgage-settings.update', MortgageSettingsController::class),
+    // Alert only (no email): the toggle on /mortgage and the one in
+    // notification settings are the same preference
+    // (notify_mortgageRepaymentDue_alert, default on).
+    (new Extend\Notification())
+        ->type(MortgageRepaymentDueBlueprint::class, ['alert']),
+
+    // Daily 09:00 Asia/Shanghai via the host's schedule:run cron.
+    (new Extend\Console())
+        ->command(MortgageReminderCommand::class)
+        ->schedule(MortgageReminderCommand::class, MortgageReminderSchedule::class),
+
     // Migrations in this extension's migrations/ directory are picked up
     // automatically by Flarum 2.x (Extension::hasMigrations); no extender
     // exists for them. The rate-feed unique(rate_key, effective_date)

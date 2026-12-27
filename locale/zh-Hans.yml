@@ -6,3 +6,13 @@ hooey-mortgage-calc:
     rates: 参考利率
   forum:
     title: 房贷计算器
+    notifications:
+      mortgage_due_text: 房贷还款提醒
+    settings:
+      notify_mortgage_due_label: 房贷还款到期前提醒我（站内通知）
+
+core:
+  email:
+    notification:
+      types:
+        mortgageRepaymentDue: 房贷还款提醒

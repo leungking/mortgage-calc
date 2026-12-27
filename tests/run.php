@@ -2,8 +2,10 @@
 // Plain-PHP tests, no framework/database: php tests/run.php
 require __DIR__ . '/../src/MortgageValidationException.php';
 require __DIR__ . '/../src/MortgageSchedule.php';
+require __DIR__ . '/../src/MortgageReminderPolicy.php';
 
 use Hooey\MortgageCalc\MortgageSchedule;
+use Hooey\MortgageCalc\MortgageReminderPolicy;
 
 $fail = 0;
 function check(string $name, bool $ok, string $detail = ''): void
@@ -105,6 +107,18 @@ eq('quota joint cap 3510000', $q2['by_cap'], 3510000);
 check('quota repayment cap binds', $q2['quota'] === $q2['by_repayment'] && $q2['quota'] < $q2['by_cap']);
 eq('first-home short rate 2.1', MortgageSchedule::defaultRates(60)['gjj'], 2.1);
 eq('second-home long rate 3.075', MortgageSchedule::defaultRates(360, 'second')['gjj'], 3.075);
+
+// Reminder thresholds: 7 and 1 days before, catch-up picks one bucket.
+check('parse days 7,1', MortgageReminderPolicy::parseDays('7,1') === [7, 1]);
+check('parse days dedupe/sort/clamp', MortgageReminderPolicy::parseDays('1, 7,7,99,-1,x') === [7, 1]);
+check('parse days empty', MortgageReminderPolicy::parseDays('') === []);
+check('bucket 8 days none', MortgageReminderPolicy::bucketFor(8, [7, 1]) === null);
+check('bucket 7 days is 7', MortgageReminderPolicy::bucketFor(7, [7, 1]) === 7);
+check('bucket 6 days catch-up is 7', MortgageReminderPolicy::bucketFor(6, [7, 1]) === 7);
+check('bucket 2 days is 7', MortgageReminderPolicy::bucketFor(2, [7, 1]) === 7);
+check('bucket 1 day is 1', MortgageReminderPolicy::bucketFor(1, [7, 1]) === 1);
+check('bucket due day is 1 (single catch-up)', MortgageReminderPolicy::bucketFor(0, [7, 1]) === 1);
+check('bucket past none', MortgageReminderPolicy::bucketFor(-1, [7, 1]) === null);
 
 echo $fail === 0 ? "\nALL PASS\n" : "\n$fail FAILURES\n";
 exit($fail === 0 ? 0 : 1);

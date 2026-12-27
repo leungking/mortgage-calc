@@ -37,6 +37,9 @@ class MortgageAdminPage extends ExtensionPage {
   cap: string = '';
   quota: any = {};
   quotaNotice: string = '';
+  reminderEnabled: boolean = true;
+  reminderDays: string = '7,1';
+  reminderNotice: string = '';
   rates: any = null;
   notice: string = '';
   error: string = '';
@@ -53,6 +56,8 @@ class MortgageAdminPage extends ExtensionPage {
       (res: any) => {
         this.cap = String(res.data?.provident_cap ?? '');
         this.quota = res.data || {};
+        this.reminderEnabled = res.data?.reminder_enabled !== false;
+        this.reminderDays = String(res.data?.reminder_days ?? '7,1');
         m.redraw();
       },
       (e: any) => {
@@ -85,6 +90,25 @@ class MortgageAdminPage extends ExtensionPage {
         this.busy = false;
         m.redraw();
       }
+    );
+  }
+
+  saveReminder() {
+    this.busy = true;
+    this.reminderNotice = '';
+    this.error = '';
+    req('PATCH', '/api/hooey/admin/mortgage-settings', {
+      reminder_enabled: this.reminderEnabled,
+      reminder_days: this.reminderDays,
+    }).then(
+      (res: any) => {
+        this.reminderEnabled = res.data?.reminder_enabled !== false;
+        this.reminderDays = String(res.data?.reminder_days ?? this.reminderDays);
+        this.reminderNotice = '还款提醒设置已保存。';
+        this.busy = false;
+        m.redraw();
+      },
+      (e: any) => { this.error = errText(e); this.busy = false; m.redraw(); }
     );
   }
 
@@ -150,6 +174,27 @@ class MortgageAdminPage extends ExtensionPage {
         })
       ),
       m('button.Button.Button--primary', { type: 'button', disabled: this.busy, onclick: () => this.saveCap() }, '保存上限'),
+
+      m('h3', { style: { marginTop: '24px' } }, '还款提醒（站内通知）'),
+      this.reminderNotice ? m('div.Alert.Alert--success', this.reminderNotice) : null,
+      m('p', '每天 09:00 检查已保存的贷款方案，按下面天数各发一次站内通知（不发邮件）；同一期同一档只发一次。用户可在房贷页或通知设置里自行关闭。'),
+      field(
+        '启用还款提醒',
+        m('input', {
+          type: 'checkbox',
+          checked: this.reminderEnabled,
+          onchange: (e: any) => { this.reminderEnabled = !!e.target.checked; },
+        })
+      ),
+      field(
+        '提前天数（逗号分隔，如 7,1）',
+        m('input.FormControl', {
+          type: 'text',
+          value: this.reminderDays,
+          oninput: (e: any) => { this.reminderDays = e.target.value; },
+        })
+      ),
+      m('button.Button.Button--primary', { type: 'button', disabled: this.busy, onclick: () => this.saveReminder() }, '保存提醒设置'),
 
       m('h3', { style: { marginTop: '24px' } }, '公积金额度试算参数（深圳规则）'),
       this.quotaNotice ? m('div.Alert.Alert--success', this.quotaNotice) : null,

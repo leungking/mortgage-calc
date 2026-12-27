@@ -6,3 +6,13 @@ hooey-mortgage-calc:
     rates: Reference rates
   forum:
     title: Mortgage calculator
+    notifications:
+      mortgage_due_text: Mortgage repayment reminder
+    settings:
+      notify_mortgage_due_label: Remind me before a mortgage repayment is due (in-site)
+
+core:
+  email:
+    notification:
+      types:
+        mortgageRepaymentDue: Mortgage repayment reminder

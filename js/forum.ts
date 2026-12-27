@@ -1,5 +1,8 @@
 import app from 'flarum/forum/app';
 import Component from 'flarum/common/Component';
+import { extend } from 'flarum/common/extend';
+import Notification from 'flarum/forum/components/Notification';
+import NotificationGrid from 'flarum/forum/components/NotificationGrid';
 import m from 'mithril';
 
 // 房贷计算器 (1.2.0): 纯公积金 / 纯商业贷款 / 组合贷，房屋总价→首付→
@@ -209,6 +212,8 @@ class MortgagePage extends Component {
   quotaMultiChild: boolean = false;
   quotaAffordable: boolean = false;
   quotaNoWithdraw: boolean = false;
+  reminderBusy: boolean = false;
+  reminderError: string = '';
 
   oninit(vnode: any) {
     super.oninit(vnode);
@@ -227,6 +232,65 @@ class MortgagePage extends Component {
           () => {}
         );
     }
+  }
+
+  reminderDaysLabel(): string {
+    const raw = String((app as any).forum?.attribute?.('hooeyMortgageReminderDays') || '7,1');
+    const days = raw.split(',').map((x) => parseInt(x.trim(), 10)).filter((x) => !isNaN(x) && x >= 0 && x <= 30);
+    const list = days.length ? days : [7, 1];
+    return list.map((d) => (d === 0 ? '还款当天' : `提前 ${d} 天`)).join('、');
+  }
+
+  reminderEnabledForMe(): boolean {
+    const user = (app as any).session.user;
+    if (!user) return false;
+    try {
+      const prefs = user.preferences() || {};
+      return prefs['notify_mortgageRepaymentDue_alert'] !== false;
+    } catch (e) {
+      return true;
+    }
+  }
+
+  toggleReminder() {
+    const user = (app as any).session.user;
+    if (!user || this.reminderBusy) return;
+    const next = !this.reminderEnabledForMe();
+    this.reminderBusy = true;
+    this.reminderError = '';
+    const done = () => { this.reminderBusy = false; m.redraw(); };
+    const fail = () => { this.reminderBusy = false; this.reminderError = '保存失败，请重试。'; m.redraw(); };
+    try {
+      if (typeof user.savePreferences === 'function') {
+        user.savePreferences({ notify_mortgageRepaymentDue_alert: next }).then(done, fail);
+      } else {
+        const prefs = { ...(user.preferences() || {}), notify_mortgageRepaymentDue_alert: next };
+        user.save({ preferences: prefs }).then(done, fail);
+      }
+    } catch (e) {
+      fail();
+    }
+  }
+
+  reminderRow() {
+    const user = (app as any).session.user;
+    if (!user) return null;
+    const globallyOn = (app as any).forum?.attribute?.('hooeyMortgageReminderEnabled') !== false;
+    if (!globallyOn) {
+      return m('p', { style: HINT_STYLE }, '还款提醒：管理员已关闭。');
+    }
+    return m('div', { style: 'margin:12px 0; display:flex; align-items:center; gap:8px; flex-wrap:wrap;' }, [
+      m('label', { style: 'display:flex; align-items:center; gap:6px; font-size:16px; cursor:pointer;' }, [
+        m('input', {
+          type: 'checkbox',
+          checked: this.reminderEnabledForMe(),
+          disabled: this.reminderBusy,
+          onchange: () => this.toggleReminder(),
+        }),
+        `还款站内提醒（${this.reminderDaysLabel()}各一次）`,
+      ]),
+      this.reminderError ? m('span', { style: 'color:#dc2626; font-size:14px;' }, this.reminderError) : null,
+    ]);
   }
 
   months(): number {
@@ -401,6 +465,8 @@ class MortgagePage extends Component {
             '结果仅供参考，以银行/公积金中心审批为准。',
             m('a', { href: 'https://zjj.sz.gov.cn/ztfw/zfgjj/dkjsq/index.html', target: '_blank', rel: 'noopener' }, '深圳公积金官方计算器'),
           ]),
+
+          this.reminderRow(),
 
           this.myHouses.length
             ? m('div', { style: 'margin:12px 0;' }, [
@@ -854,9 +920,39 @@ class MortgagePage extends Component {
   }
 }
 
+class MortgageRepaymentDueNotification extends Notification {
+  icon() {
+    return 'fas fa-calendar-check';
+  }
+  href() {
+    return '/my-houses';
+  }
+  content() {
+    const c = this.attrs.notification.content() || {};
+    const when = c.days_until === 0 ? '今天到期' : c.days_until === 1 ? '明天到期' : `${c.days_until} 天内到期`;
+    return `房贷还款提醒：第 ${c.period_n} 期 ${c.date} ${when}`;
+  }
+  excerpt() {
+    const c = this.attrs.notification.content() || {};
+    return c.payment ? `应还 ¥${fmt(Number(c.payment))}` : '';
+  }
+}
+
 (app as any).initializers.add('leungking-mortgage-calc', () => {
   (app as any).routes['hooey.mortgage'] = {
     path: '/mortgage',
     component: MortgagePage,
   };
+  try {
+    (app as any).notificationComponents.mortgageRepaymentDue = MortgageRepaymentDueNotification;
+    extend((NotificationGrid as any).prototype, 'notificationTypes', function (items: any) {
+      items.add('mortgageRepaymentDue', {
+        name: 'mortgageRepaymentDue',
+        icon: 'fas fa-calendar-check',
+        label: (app as any).translator.trans('hooey-mortgage-calc.forum.settings.notify_mortgage_due_label'),
+      });
+    });
+  } catch (e) {
+    // Notification rendering is best-effort; alerts still stored.
+  }
 });
